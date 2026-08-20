@@ -17,6 +17,7 @@ struct NotebookView: View {
     @ObservedObject var drawerState: DrawerState
     @ObservedObject var editorInteractionState: EditorInteractionState
     let layout: NotchLayout
+    @State private var isTeleprompterVisible = false
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -75,17 +76,32 @@ struct NotebookView: View {
                 .frame(height: toolbarHeight, alignment: .top)
 
                 VStack(spacing: shelfSpacing) {
-                    MarkdownEditorPanel(
-                        store: store,
-                        settingsStore: settingsStore,
-                        imageStore: imageStore,
-                        editorInteractionState: editorInteractionState,
-                        size: noteEditorSize
-                    )
+                    Group {
+                        if isTeleprompterVisible {
+                            TeleprompterView(text: store.text) {
+                                withAnimation(.easeOut(duration: 0.16)) {
+                                    isTeleprompterVisible = false
+                                }
+                            }
+                        } else {
+                            MarkdownEditorPanel(
+                                store: store,
+                                settingsStore: settingsStore,
+                                imageStore: imageStore,
+                                editorInteractionState: editorInteractionState,
+                                size: noteEditorSize,
+                                onOpenTeleprompter: {
+                                    withAnimation(.easeOut(duration: 0.16)) {
+                                        isTeleprompterVisible = true
+                                    }
+                                }
+                            )
+                        }
+                    }
                     .frame(width: noteEditorSize.width, height: noteEditorSize.height)
                     .background(Color(red: 0.06, green: 0.06, blue: 0.07))
 
-                    if isFileShelfVisible {
+                    if !isTeleprompterVisible, isFileShelfVisible {
                         FileShelfView(
                             store: fileShelfStore,
                             workspaceState: workspaceState,
@@ -150,7 +166,9 @@ struct NotebookView: View {
                     - contentBottomPadding
                     - toolbarHeight
                     - editorSpacing
-                    - (isFileShelfVisible ? fileShelfHeight + shelfSpacing : 0),
+                    - (!isTeleprompterVisible && isFileShelfVisible
+                        ? fileShelfHeight + shelfSpacing
+                        : 0),
                 180
             )
         )
@@ -429,6 +447,7 @@ struct MarkdownEditorPanel: View {
     let imageStore: LocalImageStore
     let editorInteractionState: EditorInteractionState
     let size: CGSize
+    let onOpenTeleprompter: () -> Void
 
     private let toolbarHeight: CGFloat = 38
     private let separatorHeight: CGFloat = 1
@@ -448,7 +467,8 @@ struct MarkdownEditorPanel: View {
 
             MarkdownShortcutToolbar(
                 settingsStore: settingsStore,
-                editorInteractionState: editorInteractionState
+                editorInteractionState: editorInteractionState,
+                onOpenTeleprompter: onOpenTeleprompter
             )
                 .frame(width: size.width, height: toolbarHeight)
                 .background(Color(red: 0.055, green: 0.055, blue: 0.065))
@@ -463,6 +483,7 @@ struct MarkdownEditorPanel: View {
 struct MarkdownShortcutToolbar: View {
     @ObservedObject var settingsStore: AppSettingsStore
     let editorInteractionState: EditorInteractionState
+    let onOpenTeleprompter: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 4) {
@@ -479,6 +500,17 @@ struct MarkdownShortcutToolbar: View {
             }
 
             Spacer(minLength: 0)
+
+            Button(action: onOpenTeleprompter) {
+                Label("提词", systemImage: "text.bubble")
+                    .labelStyle(.titleAndIcon)
+                    .frame(height: 24)
+                    .padding(.horizontal, 5)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(MarkdownToolbarButtonStyle())
+            .help("Open teleprompter")
+            .accessibilityLabel("Open teleprompter")
 
             KeepAwakeButton(settingsStore: settingsStore)
                 .fixedSize()
